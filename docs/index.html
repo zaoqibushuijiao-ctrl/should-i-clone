@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>should-i-clone — 这个 GitHub 项目适合我吗？</title>
+<style>
+  body{font-family:-apple-system,system-ui,sans-serif;max-width:640px;margin:0 auto;padding:20px;line-height:1.6}
+  h1{font-size:22px} input,select,button{font-size:16px;padding:10px;width:100%;box-sizing:border-box;margin:6px 0;border-radius:8px}
+  button{background:#111;color:#fff;border:0;cursor:pointer}
+  .bar{height:10px;background:#eee;border-radius:5px;overflow:hidden}
+  .bar i{display:block;height:100%;background:#2da44e}
+  .dim{margin:10px 0}.dim span{display:flex;justify-content:space-between;font-size:14px}
+  #out{margin-top:16px} .warn{color:#b42318}.muted{color:#666;font-size:14px}
+</style>
+</head>
+<body>
+<h1>should-i-clone</h1>
+<p>刷到一个 GitHub 项目，先别急着 clone。它适合你吗？粘贴链接，几秒出结论。</p>
+<input id="repo" placeholder="owner/repo 或 GitHub 链接" autocomplete="off">
+<select id="profile">
+  <option value="beginner">我是新手</option>
+  <option value="iphone-only">我只有手机</option>
+  <option value="low-budget">我预算有限</option>
+  <option value="developer">我是开发者</option>
+  <option value="ai-agent">交给 AI 助手装</option>
+</select>
+<button id="go">检查一下</button>
+<div id="out"></div>
+<p class="muted">纯浏览器运行，调用 GitHub 公开 API，不收集任何数据。命令行版见仓库 README。</p>
+<script>
+const W={beginner:{pop:.15,act:.15,doc:.25,ins:.30,saf:.15},
+"iphone-only":{pop:.10,act:.10,doc:.20,ins:.45,saf:.15},
+"low-budget":{pop:.15,act:.15,doc:.20,ins:.30,saf:.20},
+developer:{pop:.20,act:.25,doc:.15,ins:.20,saf:.20},
+"ai-agent":{pop:.15,act:.20,doc:.30,ins:.20,saf:.15}};
+const clamp=x=>Math.max(0,Math.min(100,Math.round(x)));
+document.getElementById('go').onclick=async()=>{
+  const out=document.getElementById('out');out.innerHTML='检查中…';
+  const m=document.getElementById('repo').value.trim()
+    .match(/(?:github\.com[/:])?([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#]|$)/);
+  if(!m){out.innerHTML='<p class="warn">没看懂这个链接，填 owner/repo 试试。</p>';return;}
+  const [_,owner,name]=m, profile=document.getElementById('profile').value;
+  try{
+    const meta=await (await fetch(`https://api.github.com/repos/${owner}/${name}`)).json();
+    if(meta.message) throw new Error(meta.message);
+    let readme='';
+    const r=await fetch(`https://api.github.com/repos/${owner}/${name}/readme`,
+      {headers:{Accept:'application/vnd.github.raw+json'}});
+    if(r.ok) readme=await r.text();
+    const low=readme.toLowerCase();
+    const pop=clamp(28*Math.log10(meta.stargazers_count+1)+10*Math.log10(meta.forks_count+1));
+    const days=Math.floor((Date.now()-new Date(meta.pushed_at))/864e5);
+    const act=meta.archived?0:days<=30?100:days<=90?80:days<=365?50:15;
+    let doc=(readme.length>8000?35:readme.length>3000?28:readme.length>800?18:readme?8:0)
+      +(/quick\s*start|getting started|installation|安装|快速开始/.test(low)?25:0)
+      +(/!\[|screenshot|截图/.test(low)?15:0)+(meta.description?10:0)+(meta.homepage?10:0);
+    const methods=[];
+    const pats={docker:/docker (run|compose|pull)/,pip:/pipx? install|uvx /,npm:/npm (install|i) |npx /,
+      brew:/brew install/,cargo:/cargo install/,go:/go install/,
+      '网页版':/try (it )?(online|in your browser)|live demo|在线体验|在线试用/};
+    for(const k in pats) if(pats[k].test(low)) methods.push(k);
+    if(meta.homepage && !methods.includes('网页版')) methods.push('网页版');
+    let ins=methods.length?45+12*methods.length:10;
+    if(profile==='iphone-only') ins=methods.includes('网页版')?Math.max(ins,85):Math.min(ins,25);
+    let saf=100;const warns=[];
+    if(/curl[^|\n]*\|\s*(sudo )?(bash|sh)/.test(low)){saf-=35;warns.push('安装要 curl 直接执行远程脚本，跑之前先看脚本');}
+    if(!meta.license||meta.license.spdx_id==='NOASSERTION'){saf-=25;warns.push('没有明确开源许可证');}
+    if(/api[ _-]?key/.test(low)){saf-=profile==='low-budget'?25:10;warns.push('需要 API Key，先确认费用');}
+    if(/\bcuda\b|gpu required|显存/.test(low)){saf-=15;warns.push('可能需要显卡');}
+    if(meta.archived) warns.push('仓库已归档，作者不再维护');
+    const dims={受欢迎程度:pop,维护活跃度:clamp(act),文档:clamp(doc),安装容易度:clamp(ins),安全与隐形费用:clamp(saf)};
+    const w=W[profile];
+    const score=clamp(pop*w.pop+act*w.act+doc*w.doc+ins*w.ins+saf*w.saf);
+    const verdict=meta.archived||score<40?'先跳过':score>=65?'可以 clone':'可以试（安装可能折腾）';
+    out.innerHTML=`<h2>${meta.full_name}：${verdict}（${score}/100）</h2>
+      <p class="muted">${meta.description||''} · ★ ${meta.stargazers_count} · ${days} 天前有提交</p>`
+      +Object.entries(dims).map(([k,v])=>`<div class="dim"><span><b>${k}</b><b>${v}</b></span><div class="bar"><i style="width:${v}%"></i></div></div>`).join('')
+      +(methods.length?`<p>安装方式：${methods.join('、')}</p>`:'<p class="warn">看不出明确安装方式，可能要自己编译</p>')
+      +warns.map(x=>`<p class="warn">⚠ ${x}</p>`).join('');
+  }catch(e){out.innerHTML=`<p class="warn">查不了：${e.message}（可能是仓库不存在，或 GitHub 未登录限流，稍后再试）</p>`;}
+};
+</script>
+</body>
+</html>
