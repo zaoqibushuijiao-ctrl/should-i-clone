@@ -201,8 +201,23 @@ def analyze(data: RepoData, profile: str = "beginner", lang: str = "en",
             methods.append("docker")
     if data.has_releases and "binary_release" not in methods:
         methods.append("binary_release")
-    if data.homepage and "hosted" not in methods:
-        methods.append("hosted")
+    # NOTE: a homepage field alone is usually just a landing page, not a
+    # usable web app, so it does not count as "hosted" by itself.
+
+    # --- agent skill pack? ---------------------------------------------------
+    # Many trending repos are "skills" for coding agents (Claude Code, Codex,
+    # Cursor...): prompt/rule packs an agent loads, not an app a person runs.
+    haystack = " ".join([data.description or "", " ".join(data.topics or []), low])
+    agent_skill = bool(
+        "SKILL.md" in data.root_files
+        or re.search(r"agent[- ]skills?|claude[- ]skills?|ai[- ]skills?", haystack)
+        or re.search(r"skills?\s+for\s+(claude code|codex|cursor|copilot|"
+                     r"coding agents?|ai agents?)", haystack)
+        or re.search(r"npx\s+skills\s+add|\.claude/skills|\.codex/skills|"
+                     r"\.cursor/skills", low)
+    )
+    if agent_skill and "agent_skill" not in methods:
+        methods.append("agent_skill")
 
     # --- popularity --------------------------------------------------------
     pop = _clamp(28 * math.log10(data.stars + 1) + 10 * math.log10(data.forks + 1))
@@ -278,7 +293,34 @@ def analyze(data: RepoData, profile: str = "beginner", lang: str = "en",
     if "web_demo" in methods or "hosted" in methods:
         pros.append(t("There is a web/hosted version — you can try it without installing",
                       "有网页版/在线版，不用装就能先试"))
-    if profile == "iphone-only":
+    if agent_skill:
+        if profile == "ai-agent":
+            install = max(install, 85)
+            pros.append(t("This is a skill pack for coding agents — exactly what "
+                          "an AI assistant can install and use for you",
+                          "这是给 AI 编程助手用的技能包，正好可以让你的 AI 助手装上替你用"))
+        elif profile == "iphone-only":
+            install = min(install, 25)
+            cons.append(t("This is a skill pack for coding agents (Claude Code / "
+                          "Codex / Cursor), not an app — it cannot run on an iPhone "
+                          "alone, but an AI assistant with a computer can use it for you",
+                          "这是给 AI 编程助手（Claude Code / Codex / Cursor）用的技能包，"
+                          "不是手机 App，光靠 iPhone 用不了；但可以让有电脑的 AI 助手装上替你用"))
+        elif profile == "beginner":
+            install = min(install, 45)
+            cons.append(t("This is a skill pack for coding agents, not a standalone "
+                          "app — you need Claude Code / Codex / Cursor or similar first",
+                          "这是给 AI 编程助手用的技能包，不是独立应用，"
+                          "需要先有 Claude Code / Codex / Cursor 之类的工具"))
+    if data.size_kb >= 500_000:
+        warnings.append(t(f"Repository is about {data.size_kb/1024:.0f} MB — a full clone "
+                          "is heavy on data and storage; use a shallow clone "
+                          "(git clone --depth 1) or the web version",
+                          f"仓库约 {data.size_kb/1024:.0f} MB，完整 clone 很吃流量和空间；"
+                          "建议浅克隆（git clone --depth 1）或先用网页版"))
+        if profile in ("iphone-only", "low-budget"):
+            install -= 15
+    if profile == "iphone-only" and not agent_skill:
         if "web_demo" in methods or "hosted" in methods:
             install = max(install, 85)
         else:
@@ -333,6 +375,9 @@ def analyze(data: RepoData, profile: str = "beginner", lang: str = "en",
 
     if data.archived or score < 40:
         verdict = "skip-for-now"
+    elif profile == "iphone-only" and install <= 25:
+        # Popular and well documented does not make it run on a phone.
+        verdict = "try-with-help"
     elif score >= 65:
         verdict = "clone"
     else:
