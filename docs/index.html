@@ -60,19 +60,29 @@ document.getElementById('go').onclick=async()=>{
       brew:/brew install/,cargo:/cargo install/,go:/go install/,
       '网页版':/try (it )?(online|in your browser)|live demo|在线体验|在线试用/};
     for(const k in pats) if(pats[k].test(low)) methods.push(k);
-    if(meta.homepage && !methods.includes('网页版')) methods.push('网页版');
+    const hay=((meta.description||'')+' '+((meta.topics||[]).join(' '))+' '+low);
+    const agentSkill=/agent[- ]skills?|claude[- ]skills?|ai[- ]skills?/.test(hay)
+      ||/skills?\s+for\s+(claude code|codex|cursor|copilot|coding agents?|ai agents?)/.test(hay)
+      ||/npx\s+skills\s+add|\.claude\/skills|\.codex\/skills/.test(low);
+    if(agentSkill) methods.push('AI助手技能包');
     let ins=methods.length?45+12*methods.length:10;
-    if(profile==='iphone-only') ins=methods.includes('网页版')?Math.max(ins,85):Math.min(ins,25);
+    if(agentSkill&&profile==='iphone-only') ins=Math.min(ins,25);
+    else if(agentSkill&&profile==='ai-agent') ins=Math.max(ins,85);
+    else if(agentSkill&&profile==='beginner') ins=Math.min(ins,45);
+    else if(profile==='iphone-only') ins=methods.includes('网页版')?Math.max(ins,85):Math.min(ins,25);
     let saf=100;const warns=[];
     if(/curl[^|\n]*\|\s*(sudo )?(bash|sh)/.test(low)){saf-=35;warns.push('安装要 curl 直接执行远程脚本，跑之前先看脚本');}
     if(!meta.license||meta.license.spdx_id==='NOASSERTION'){saf-=25;warns.push('没有明确开源许可证');}
     if(/api[ _-]?key/.test(low)){saf-=profile==='low-budget'?25:10;warns.push('需要 API Key，先确认费用');}
     if(/\bcuda\b|gpu required|显存/.test(low)){saf-=15;warns.push('可能需要显卡');}
     if(meta.archived) warns.push('仓库已归档，作者不再维护');
+    if(agentSkill) warns.push('这是给 AI 编程助手（Claude Code/Codex/Cursor）用的技能包，不是手机 App；光靠 iPhone 用不了，可以让有电脑的 AI 助手装上替你用');
+    if(meta.size>=500000){warns.push(`仓库约 ${Math.round(meta.size/1024)} MB，完整 clone 很吃流量和空间，建议浅克隆或先用网页版`);
+      if(profile==='iphone-only'||profile==='low-budget') ins-=15;}
     const dims={受欢迎程度:pop,维护活跃度:clamp(act),文档:clamp(doc),安装容易度:clamp(ins),安全与隐形费用:clamp(saf)};
     const w=W[profile];
     const score=clamp(pop*w.pop+act*w.act+doc*w.doc+ins*w.ins+saf*w.saf);
-    const verdict=meta.archived||score<40?'先跳过':score>=65?'可以 clone':'可以试（安装可能折腾）';
+    const verdict=meta.archived||score<40?'先跳过':(profile==='iphone-only'&&ins<=25)?'可以试（需要电脑或AI助手帮忙）':score>=65?'可以 clone':'可以试（安装可能折腾）';
     out.innerHTML=`<h2>${meta.full_name}：${verdict}（${score}/100）</h2>
       <p class="muted">${meta.description||''} · ★ ${meta.stargazers_count} · ${days} 天前有提交</p>`
       +Object.entries(dims).map(([k,v])=>`<div class="dim"><span><b>${k}</b><b>${v}</b></span><div class="bar"><i style="width:${v}%"></i></div></div>`).join('')
