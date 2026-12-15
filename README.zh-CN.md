@@ -37,3 +37,5 @@ Python 3.10+，零依赖。未登录 GitHub API 每小时约 60 次请求，
 双仓库对比、批量检查收藏列表、手机网页版、更多信号、MCP 服务。
 
 欢迎 Issue 和 PR，见 CONTRIBUTING.md。MIT 许可证。
+
+📖 详细中文教程（手机网页版、五种画像、结果解读、常见问题）：[TUTORIAL.zh-CN.md](TUTORIAL.zh-CN.md)

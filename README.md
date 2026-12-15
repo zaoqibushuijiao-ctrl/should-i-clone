@@ -73,3 +73,5 @@ Run tests with: python -m unittest discover -s tests
 ## License
 
 MIT
+
+📖 Chinese tutorial: [TUTORIAL.zh-CN.md](TUTORIAL.zh-CN.md) · Web version: https://zaoqibushuijiao-ctrl.github.io/should-i-clone/
