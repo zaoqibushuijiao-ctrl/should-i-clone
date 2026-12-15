@@ -54,6 +54,26 @@ class AnalyzeTests(unittest.TestCase):
                      profile="iphone-only", now=NOW)
         self.assertGreaterEqual(r2.dimensions["install"], 85)
 
+    def test_homepage_alone_is_not_a_web_version(self):
+        # A landing page is not a usable web app (real-world case: skill packs).
+        r = analyze(make(homepage="https://example.com"), profile="iphone-only", now=NOW)
+        self.assertLessEqual(r.dimensions["install"], 25)
+
+    def test_agent_skill_pack_not_for_iphone_but_great_for_ai_agent(self):
+        data = make(description="Anti-slop design skill for Claude Code, Cursor, and Codex.",
+                    topics=["agent-skills", "claude-code"],
+                    homepage="https://example.com")
+        phone = analyze(data, profile="iphone-only", lang="zh", now=NOW)
+        self.assertIn("agent_skill", phone.install_methods)
+        self.assertLessEqual(phone.dimensions["install"], 25)
+        self.assertTrue(any("技能包" in c for c in phone.cons))
+        agent = analyze(data, profile="ai-agent", now=NOW)
+        self.assertGreaterEqual(agent.dimensions["install"], 85)
+
+    def test_huge_repo_warns_about_size(self):
+        r = analyze(make(size_kb=1_676_510), profile="iphone-only", lang="zh", now=NOW)
+        self.assertTrue(any("MB" in w for w in r.warnings))
+
     def test_curl_pipe_bash_warns(self):
         r = analyze(make(readme="## Install\ncurl -fsSL https://x.sh | bash\n" + "x " * 500),
                     now=NOW)
